@@ -184,6 +184,7 @@ option(ENABLE_RELATIVE_LIBPATH "Should application contain relative library path
 option(ENABLE_GETNAMEINFO "In-logs sockaddr-to-string should do rev-dns" OFF)
 option(ENABLE_UNITTESTS "Enable unit tests" OFF)
 option(ENABLE_UNITTESTS_DISCOVERY "Do unit test discovery when unit tests enabled" ON)
+option(ENABLE_HAICRYPT_BENCH "Build the HaiCrypt crypto microbenchmark (haicrypt-bench)" OFF)
 option(ENABLE_ENCRYPTION "Enable encryption in SRT" ON)
 option(ENABLE_AEAD_API_PREVIEW "Enable AEAD API preview in SRT" Off)
 option(ENABLE_MAXREXMITBW "Enable SRTO_MAXREXMITBW (v1.6.0 API preview)" Off)
@@ -271,7 +272,7 @@ if (NOT USE_ENCLIB)
 endif()
 
 set(USE_ENCLIB "${USE_ENCLIB}" CACHE STRING "The crypto library that SRT uses")
-set_property(CACHE USE_ENCLIB PROPERTY STRINGS "openssl" "openssl-evp" "gnutls" "mbedtls" "botan")
+set_property(CACHE USE_ENCLIB PROPERTY STRINGS "openssl" "openssl-evp" "gnutls" "mbedtls" "botan" "wolfssl")
 
 # Make sure DLLs and executables go to the same path regardless of subdirectory
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR})
@@ -491,6 +492,18 @@ if (ENABLE_ENCRYPTION)
 		target_compile_features("botan" PRIVATE "cxx_std_20")
 		set (SSL_INCLUDE_DIRS ${CMAKE_CURRENT_BINARY_DIR})
 		set (SSL_LIBRARIES "botan")
+	elseif ("${USE_ENCLIB}" STREQUAL "wolfssl")
+		# wolfSSL provides AES-GCM, so it requires CRYSPR2
+		add_definitions(-DUSE_WOLFSSL=1 -DCRYSPR2)
+		find_package(wolfssl CONFIG REQUIRED)
+		set (SSL_LIBRARIES wolfssl::wolfssl)
+		# The imported target carries its include dirs; surface them for the
+		# srt_virtual object library where the haicrypt sources are compiled.
+		get_target_property(SSL_INCLUDE_DIRS wolfssl::wolfssl INTERFACE_INCLUDE_DIRECTORIES)
+		if (SSL_INCLUDE_DIRS STREQUAL "SSL_INCLUDE_DIRS-NOTFOUND")
+			set (SSL_INCLUDE_DIRS "")
+		endif()
+		message(STATUS "SSL enforced wolfssl (config package): ${SSL_LIBRARIES}")
 	else() # openssl
 		# Openssl (Direct-AES API) can use CRYSPR2
 		add_definitions(-DUSE_OPENSSL=1 -DCRYSPR2)
@@ -541,11 +554,11 @@ if (ENABLE_ENCRYPTION)
 	message (STATUS "SSL libraries: ${SSL_LIBRARIES}")
 
 	if (ENABLE_AEAD_API_PREVIEW)
-		if (("${USE_ENCLIB}" STREQUAL "openssl-evp") OR ("${USE_ENCLIB}" STREQUAL "botan"))
+		if (("${USE_ENCLIB}" STREQUAL "openssl-evp") OR ("${USE_ENCLIB}" STREQUAL "botan") OR ("${USE_ENCLIB}" STREQUAL "wolfssl"))
 			add_definitions(-DENABLE_AEAD_API_PREVIEW)
 			message(STATUS "ENCRYPTION AEAD API: ENABLED")
 		else()
-			message(FATAL_ERROR "ENABLE_AEAD_API_PREVIEW is only available with USE_ENCLIB=[openssl-evp | botan]!")
+			message(FATAL_ERROR "ENABLE_AEAD_API_PREVIEW is only available with USE_ENCLIB=[openssl-evp | botan | wolfssl]!")
 		endif()
 	else()
 		message(STATUS "ENCRYPTION AEAD API: DISABLED")
@@ -1617,6 +1630,19 @@ if (ENABLE_UNITTESTS AND ENABLE_CXX11)
 	endif()
 
 	enable_testing()
+endif()
+
+
+# HaiCrypt crypto microbenchmark (opt-in developer tool, not installed).
+if (ENABLE_HAICRYPT_BENCH)
+	if (NOT ENABLE_ENCRYPTION)
+		message(FATAL_ERROR "ENABLE_HAICRYPT_BENCH requires ENABLE_ENCRYPTION=ON")
+	endif()
+	srt_add_program_dont_install(haicrypt-bench haicrypt/hcrypt_bench.cpp)
+	srt_make_application(haicrypt-bench)
+	target_include_directories(haicrypt-bench PRIVATE haicrypt ${SSL_INCLUDE_DIRS})
+	target_compile_definitions(haicrypt-bench PRIVATE "-DHCRYPT_BENCH_PROVIDER=\"${USE_ENCLIB}\"")
+	target_link_libraries(haicrypt-bench ${srt_link_library} ${PTHREAD_LIBRARY})
 endif()
 
 

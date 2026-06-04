@@ -25,6 +25,10 @@
 #include "cryspr-botan.h"
 #define cryspr4SRT() crysprBotan()
 #define CRYSPR_IMPL_DESC "Botan"
+#elif defined(USE_WOLFSSL)
+#include "cryspr-wolfssl.h"
+#define cryspr4SRT() crysprWolfSSL()
+#define CRYSPR_IMPL_DESC "WolfSSL"
 #else
 #error Cryspr implementation not selected. Please define USE_* + OPENSSL/GNUTLS/MBEDTLS.
 #define CRYSPR_IMPL_DESC "No Cipher"

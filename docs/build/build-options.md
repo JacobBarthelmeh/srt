@@ -105,7 +105,7 @@ Option details are given further below.
 | [`SRT_LOG_SLOWDOWN_FREQ_MS`](#SRT_LOG_SLOWDOWN_FREQ_MS)      | 1.5.2 | `INT`     | 1000\*     | Reduce the frequency of some frequent logs, milliseconds.                                                                                            |
 | [`USE_BUSY_WAITING`](#use_busy_waiting)                      | 1.3.3 | `BOOL`    | OFF        | Enables more accurate sending times at the cost of potentially higher CPU load.                                                                      |
 | [`USE_CXX_STD`](#use_cxx_std)                                | 1.4.2 | `STRING`  | OFF        | Enforces using a particular C++ standard (11, 14, 17, etc.) when compiling.                                                                          |
-| [`USE_ENCLIB`](#use_enclib)                                  | 1.3.3 | `STRING`  | openssl    | Encryption library to be used (`openssl`, `openssl-evp` (since 1.5.1), `gnutls`, `mbedtls`, `botan` (since 1.6.0)).                                                         |
+| [`USE_ENCLIB`](#use_enclib)                                  | 1.3.3 | `STRING`  | openssl    | Encryption library to be used (`openssl`, `openssl-evp` (since 1.5.1), `gnutls`, `mbedtls`, `botan` (since 1.6.0), `wolfssl`).                                              |
 | [`USE_GNUSTL`](#use_gnustl)                                  | 1.3.4 | `BOOL`    | OFF        | Use `pkg-config` with the `gnustl` package name to extract the header and library path for the C++ standard library.                                 |
 | [`USE_OPENSSL_PC`](#use_openssl_pc)                          | 1.3.0 | `BOOL`    | ON         | Use `pkg-config` to find OpenSSL libraries.                                                                                                          |
 | [`SRT_USE_OPENSSL_STATIC_LIBS`](#srt_use_openssl_static_libs)| 1.5.0 | `BOOL`    | OFF        | Link OpenSSL statically.                                                                                                                             |
@@ -319,9 +319,9 @@ use encryption for the connection.
 **`--enable-aead-api-preview`** (default: OFF)
 
 When ON, the AEAD API is enabled. The `ENABLE_ENCRYPTION` must be enabled as well.
-The AEAD functionality is only available if either OpenSSL EVP or Botan is selected
-as the crypto provider:
-build option `-DUSE_ENCLIB=[openssl-evp | botan]`.
+The AEAD functionality is only available if OpenSSL EVP, Botan, or wolfSSL is
+selected as the crypto provider:
+build option `-DUSE_ENCLIB=[openssl-evp | botan | wolfssl]`.
 
 The AEAD API is to be official in SRT v1.6.0.
 
@@ -646,6 +646,16 @@ Encryption library to be used. Possible options for `<name>`:
 * gnutls (with nettle)
 * mbedtls
 * botan
+* wolfssl
+
+When `wolfssl` is selected, SRT is located via wolfSSL's installed CMake config
+package (`find_package(wolfssl CONFIG REQUIRED)`, linking `wolfssl::wolfssl`), so
+ensure its install prefix is on `CMAKE_PREFIX_PATH`. The wolfSSL library must be
+built with AES (`WOLFSSL_AES_DIRECT`/`HAVE_AES_ECB`, `WOLFSSL_AES_COUNTER`),
+`HAVE_AESGCM`, PBKDF2 (`HAVE_PBKDF2`, i.e. not `NO_PWDBASED`), and an RNG. A source
+build covering this is e.g.
+`./configure --enable-aesctr --enable-aesgcm CFLAGS="-DWOLFSSL_AES_DIRECT -DHAVE_AES_ECB"`
+followed by `make install`.
 
 
 #### USE_GNUSTL
